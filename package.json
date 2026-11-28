@@ -1,0 +1,20 @@
+{
+  "scripts": {
+    "backup-server": "node server/backup-server.js",
+    "cloudinary-server": "node server/cloudinary-upload.js",
+    "mongo-server": "node server/mongo-api.js"
+  },
+  "dependencies": {
+    "@supabase/server": "^1.4.0",
+    "@supabase/ssr": "^0.12.5",
+    "@supabase/supabase-js": "^2.115.0",
+    "cloudinary": "^2.10.0",
+    "cors": "^2.8.6",
+    "dotenv": "^16.4.5",
+    "express": "^4.22.2",
+    "mongodb": "^7.5.0",
+    "serverless-http": "^4.0.0",
+    "streamifier": "^0.1.1",
+    "web-push": "^3.6.7"
+  }
+}

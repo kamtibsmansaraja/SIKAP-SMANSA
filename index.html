@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="SIKAP SMANSA - Sistem Informasi Ketertiban dan Aturan Pelajar">
+    <meta name="theme-color" content="#1e3a5f">
+    <title>SIKAP SMANSA - Sistem Informasi Ketertiban dan Aturan Pelajar</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="manifest" href="manifest.json">
+    
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="js/core/debug-log.js"></script>
+    <script src="js/core/supabase-config.js"></script>
+    <script src="js/core/supabase-data.js"></script>
+    
+    <link rel="icon" type="image/webp" href="Aset/logo/LOGO192.webp?v=35">
+    <link rel="apple-touch-icon" href="Aset/logo/LOGO192.webp?v=35">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="SIKAP SMANSA">
+    <style>
+        body {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            background: linear-gradient(135deg, #061829 0%, #1e3a5f 100%);
+            margin: 0;
+            font-family: 'Poppins', sans-serif;
+        }
+        .loading-container {
+            text-align: center;
+            color: white;
+        }
+        .spinner {
+            border: 4px solid rgba(255, 255, 255, 0.3);
+            border-top-color: #4b24fb;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 0.8s linear infinite;
+            margin: 0 auto 20px;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        .logo {
+            margin-bottom: 20px;
+        }
+        .logo img {
+            width: 120px;
+            height: 120px;
+            object-fit: contain;
+        }
+        h1 {
+            font-size: 1.8rem;
+            margin: 10px 0 5px;
+            font-weight: 600;
+        }
+        p {
+            font-size: 0.95rem;
+            opacity: 0.9;
+        }
+    </style>
+</head>
+<body>
+    <div class="loading-container">
+        <div class="logo"><img src="Aset/logo/LOGO SMANSA.webp" alt="Logo SMANSA"></div>
+        <div class="spinner"></div>
+        <h1>SIKAP SMANSA</h1>
+        <p>Memuat aplikasi...</p>
+    </div>
+
+    <script>
+        // Register Service Worker
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('/service-worker.js?v=37')
+                    .then(registration => {
+                        console.log('Service Worker registered:', registration);
+                    })
+                    .catch(error => {
+                        console.log('Service Worker registration failed:', error);
+                    });
+            });
+        }
+
+        // Check login status and redirect
+        function checkAndRedirect() {
+            const userJson = localStorage.getItem('kamtib_user');
+            if (!userJson) {
+                setTimeout(() => {
+                    window.location.href = 'pages%20html/login.html';
+                }, 500);
+                return;
+            }
+
+            let user = null;
+            try {
+                user = JSON.parse(userJson);
+            } catch (e) {
+                localStorage.removeItem('kamtib_user');
+            }
+
+            const role = user && user.role ? String(user.role).toLowerCase() : '';
+            const page = role.includes('guru wali') || role.includes('guruwali') || role.includes('guru-wali')
+                ? 'pages%20html/wali.html'
+                : role === 'siswa'
+                    ? 'pages%20html/siswa.html'
+                    : 'pages%20html/dashboard.html';
+            setTimeout(() => {
+                window.location.href = page;
+            }, 500);
+        }
+
+        // Run on page load
+        document.addEventListener('DOMContentLoaded', checkAndRedirect);
+    </script>
+</body>
+</html>

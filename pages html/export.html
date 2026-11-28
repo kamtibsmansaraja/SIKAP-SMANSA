@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Export Laporan - SIKAP SMANSA</title>
+    <link rel="stylesheet" href="../css/style.css">
+    <link rel="manifest" href="../manifest.json">
+    <link rel="icon" type="image/webp" href="../Aset/logo/LOGO192.webp?v=35">
+    <!-- Hide navbar items early for guru wali only; keep admin sidebar layout unchanged -->
+    <script>
+    (function() {
+        try {
+            var user = localStorage.getItem('kamtib_user');
+            if (!user) return;
+
+            var parsed = JSON.parse(user);
+            var role = String(parsed.role || '').toLowerCase();
+            var username = String(parsed.username || parsed.user || '').toLowerCase().trim();
+            var name = String(parsed.name || '').toLowerCase().trim();
+            var isWaliKelasAccount = username === 'wali kelas' || username === 'walikelas'
+                || role.includes('wali kelas') || role.includes('walikelas') || role.includes('admin kelas')
+                || name.includes('wali kelas');
+            var isGuruWaliOnly = role.includes('guru wali') && !isWaliKelasAccount;
+
+            if (isWaliKelasAccount || isGuruWaliOnly) {
+                var style = '';
+                if (isGuruWaliOnly) {
+                    style += 'a[href="dashboard.html"] { display: none !important; }' +
+                        'a[href="input.html"] { display: none !important; }' +
+                        'a[href="riwayat.html"] { display: none !important; }' +
+                        'a[href="laporan.html"] { display: none !important; }';
+                }
+                if (isWaliKelasAccount || isGuruWaliOnly) {
+                    style += 'a[href="barangsitaan.html"] { display: none !important; }';
+                }
+
+                if (style) {
+                    document.write('<style>' + style + '</style>');
+                }
+            }
+        } catch (e) {}
+    })();
+    </script>
+    <!-- jsPDF & html2pdf -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <!-- SheetJS for formatted Excel workbooks -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+    <!-- SweetAlert2 -->
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.all.min.js"></script>
+    <link href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css" rel="stylesheet">
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="../js/core/debug-log.js"></script>
+    <style>
+        /* Mobile: Enable horizontal scroll for preview area */
+        @media (max-width: 768px) {
+            #previewArea {
+                overflow-x: auto !important;
+                -webkit-overflow-scrolling: touch;
+                max-width: 100vw;
+                display: block !important;
+                padding: 12px !important;
+                overscroll-behavior-x: contain;
+            }
+
+            #previewArea .export-preview-wrapper {
+                width: max-content !important;
+                min-width: 215mm !important;
+                max-width: none !important;
+                overflow: visible !important;
+                display: block !important;
+            }
+
+            #previewArea .export-preview-wrapper .export-report {
+                width: 215mm !important;
+                min-width: 215mm !important;
+                max-width: none !important;
+                box-sizing: border-box !important;
+                margin: 0 !important;
+                flex: none !important;
+            }
+        }
+        
+        /* Desktop: No scroll */
+        @media (min-width: 769px) {
+            #previewArea {
+                overflow: visible !important;
+            }
+        }
+        
+        /* Print: Full width, no scroll */
+        @media print {
+            @page {
+                size: 215mm 330mm;
+                margin: 20mm;
+            }
+            html, body, #app, #root {
+                height: auto !important;
+                min-height: 0 !important;
+                overflow: visible !important;
+            }
+            table {
+                display: table !important;
+                table-layout: auto !important;
+                border-collapse: collapse !important;
+                width: 100% !important;
+            }
+            tr {
+                display: table-row !important;
+                page-break-inside: avoid !important;
+                break-inside: avoid !important;
+            }
+            td, th {
+                display: table-cell !important;
+            }
+            .table-responsive,
+            .export-preview-wrapper,
+            #previewArea,
+            div {
+                overflow: visible !important;
+            }
+            #previewArea {
+                overflow: visible !important;
+                width: 100%;
+                max-width: 100%;
+            }
+            .export-report {
+                padding: 0 !important;
+            }
+            .export-report-table {
+                border-collapse: collapse !important;
+            }
+            .export-report-table {
+                margin-top: 0 !important;
+                page-break-inside: auto;
+                break-inside: auto;
+            }
+            .export-report-table thead {
+                display: table-header-group;
+            }
+            .export-report-table tbody {
+                display: table-row-group;
+            }
+            .export-report-table tr {
+                page-break-inside: avoid !important;
+                break-inside: avoid !important;
+            }
+            .export-report-row {
+                page-break-inside: avoid;
+                break-inside: avoid;
+            }
+            .export-signature {
+                page-break-inside: avoid;
+                break-inside: avoid;
+            }
+            body, html {
+                margin: 0;
+                padding: 0;
+                overflow: visible;
+            }
+        }
+
+        /* Responsive Bulan Checkbox Container */
+        #bulananCheckboxContainer {
+            max-width: 100%;
+        }
+
+        /* Month Checkbox Items Styling */
+        #bulananCheckboxContainer > div[style*="display: grid"] > div {
+            transition: all 0.2s ease !important;
+        }
+
+        #bulananCheckboxContainer > div[style*="display: grid"] > div:hover {
+            background: #f0f4ff !important;
+            border-color: #1e3a5f !important;
+            box-shadow: 0 2px 4px rgba(30, 58, 95, 0.1) !important;
+        }
+
+        #bulananCheckboxContainer > div[style*="display: grid"] > div input[type="checkbox"]:checked + label::after {
+            content: ' ✓';
+            color: #1e3a5f;
+            font-weight: bold;
+        }
+
+        #bulananCheckboxContainer > div[style*="display: grid"] > div input[type="checkbox"]:checked {
+            accent-color: #1e3a5f;
+        }
+
+        #bulananCheckboxContainer > div[style*="display: grid"] > div input[type="checkbox"]:checked ~ * ,
+        #bulananCheckboxContainer > div[style*="display: grid"] > div input[type="checkbox"]:checked + label {
+            color: #1e3a5f;
+            font-weight: 500;
+        }
+
+        /* Responsive Grid for different devices */
+        @media (max-width: 480px) {
+            #bulananCheckboxContainer {
+                padding: 12px !important;
+            }
+
+            #bulananCheckboxContainer > div[style*="display: grid"] {
+                grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)) !important;
+                gap: 8px !important;
+            }
+
+            #bulananCheckboxContainer > div[style*="display: grid"] > div {
+                padding: 6px !important;
+            }
+
+            #bulananCheckboxContainer > div[style*="display: grid"] > div input[type="checkbox"] {
+                width: 16px !important;
+                height: 16px !important;
+            }
+
+            #bulananCheckboxContainer > div[style*="display: grid"] > div label {
+                margin-left: 8px !important;
+                font-size: 13px !important;
+            }
+        }
+
+        /* Tablet (small devices) */
+        @media (min-width: 481px) and (max-width: 768px) {
+            #bulananCheckboxContainer > div[style*="display: grid"] {
+                grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)) !important;
+                gap: 10px !important;
+            }
+        }
+
+        /* Desktop (large devices) */
+        @media (min-width: 769px) {
+            #bulananCheckboxContainer > div[style*="display: grid"] {
+                grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)) !important;
+                gap: 12px !important;
+            }
+        }
+
+        /* Extra large devices */
+        @media (min-width: 1200px) {
+            #bulananCheckboxContainer > div[style*="display: grid"] {
+                grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)) !important;
+                gap: 12px !important;
+            }
+        }
+    </style>
+    <!-- Early hiding script is in head; navbar items hidden before page render -->
+</head>
+<body>
+    <div class="container-layout">
+        <!-- Sidebar -->
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header">
+                <div class="sidebar-logo">
+                    <img src="../Aset/logo/LOGO SMANSA.webp" alt="Logo SMANSA">
+                </div>
+                <div>
+                    <div class="sidebar-title">SIKAP SMANSA</div>
+                    <div class="sidebar-subtitle">SMA Negeri 1 Singaraja</div>
+                </div>
+            </div>
+
+            <nav class="sidebar-nav">
+                <li class="sidebar-nav-item">
+                    <a href="dashboard.html" class="sidebar-nav-link">
+                        <span class="sidebar-nav-icon"><i class="fas fa-chart-line"></i></span>
+                        Dashboard
+                    </a>
+                </li>
+                <li class="sidebar-nav-item">
+                    <a href="input.html" class="sidebar-nav-link">
+                        <span class="sidebar-nav-icon"><i class="fas fa-plus-circle"></i></span>
+                        Input Pelanggaran
+                    </a>
+                </li>
+                <li class="sidebar-nav-item">
+                    <a href="riwayat.html" class="sidebar-nav-link">
+                        <span class="sidebar-nav-icon"><i class="fas fa-history"></i></span>
+                        Data Pelanggaran
+                    </a>
+                </li>
+                <li class="sidebar-nav-item">
+                    <a href="barangsitaan.html" class="sidebar-nav-link" id="exportSidebarPelanggaranLink">
+                        <span class="sidebar-nav-icon"><i class="fas fa-box"></i></span>
+                        Pendataan Barang Sitaan
+                    </a>
+                </li>
+                <li class="sidebar-nav-item">
+                    <a href="export.html" class="sidebar-nav-link active">
+                        <span class="sidebar-nav-icon"><i class="fas fa-file-download"></i></span>
+                        Export Laporan
+                    </a>
+                </li>
+                <li class="sidebar-nav-item">
+                    <a href="laporan.html" class="sidebar-nav-link">
+                        <span class="sidebar-nav-icon"><i class="fas fa-bullhorn"></i></span>
+                        Laporan Siswa
+                    </a>
+                </li>
+                <li class="sidebar-nav-item" style="margin-top: 30px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 30px;">
+                    <a href="#" onclick="logout(); return false;" class="sidebar-nav-link">
+                        <span class="sidebar-nav-icon"><i class="fas fa-sign-out-alt"></i></span>
+                        Logout
+                    </a>
+                </li>
+            </nav>
+        </aside>
+
+        <!-- Main Content -->
+        <div class="main-content">
+            <!-- Header -->
+            <header class="header">
+                <h1 class="header-title">
+                    <button class="hamburger" id="hamburger">
+                        <span></span>
+                        <span></span>
+                        <span></span>
+                    </button>
+                    Export Laporan
+                </h1>
+                <div class="header-right">
+                    <div class="profile-info" onclick="toggleProfile()">
+                        <div class="profile-avatar" id="avatarInitial">A</div>
+                        <div>
+                            <div class="profile-name" id="profileName">Admin</div>
+                            <div class="profile-role" id="profileRole">Administrator</div>
+                        </div>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Content -->
+            <div class="content">
+                <!-- Export Options -->
+                <div class="card" style="margin-bottom: 20px;">
+                    <div class="card-header">
+                        <h3 class="card-title">Pilih Laporan untuk Diekspor</h3>
+                    </div>
+                    <div class="card-body">
+                        <div class="grid-2">
+                            <div class="form-group">
+                                <label class="form-label">Jenis Laporan</label>
+                                <select id="jenisLaporan" class="form-control" onchange="handleExportTypeChange()">
+                                    <option value="pelanggaran">Catatan Pelanggaran Siswa</option>
+                                    <option value="barang">Data Barang Sitaan Siswa</option>
+                                </select>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label">Format Export</label>
+                                <select id="formatExport" class="form-control">
+                                    <option value="pdf">PDF</option>
+                                    <option value="excel">Excel (xlsx)</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div id="exportScopeNotice" style="display:none; margin-top: 10px;"></div>
+
+                        <div id="rekapPoinFilters" style="display: none; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-top: 10px;">
+                            <div class="form-group" id="rekapKelasFilterGroup">
+                                <label class="form-label" for="rekapKelasFilter">Kelas</label>
+                                <select id="rekapKelasFilter" class="form-control" onchange="updatePreview()">
+                                    <option value="">Semua Kelas</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="rekapNamaFilter">Nama Siswa</label>
+                                <input type="search" id="rekapNamaFilter" class="form-control" placeholder="Cari nama siswa" oninput="updatePreview()">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="rekapUrutanFilter">Urutkan Poin</label>
+                                <select id="rekapUrutanFilter" class="form-control" onchange="updatePreview()">
+                                    <option value="desc">Terbesar ke Terkecil</option>
+                                    <option value="asc">Terkecil ke Terbesar</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="rekapPeriodeFilter">Periode Rekap</label>
+                                <select id="rekapPeriodeFilter" class="form-control" onchange="handleRekapPeriodeChange()">
+                                    <option value="month">Bulanan</option>
+                                    <option value="year">Tahunan</option>
+                                    <option value="all-time">All Time</option>
+                                </select>
+                            </div>
+                            <div class="form-group" id="rekapBulanGroup">
+                                <label class="form-label" for="rekapBulanFilter">Bulan</label>
+                                <select id="rekapBulanFilter" class="form-control" onchange="updatePreview()"></select>
+                            </div>
+                            <div class="form-group" id="rekapTahunGroup">
+                                <label class="form-label" for="rekapTahunFilter">Tahun</label>
+                                <select id="rekapTahunFilter" class="form-control" onchange="updatePreview()"></select>
+                            </div>
+                        </div>
+
+                        <div id="generalPeriodFilters" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 10px;">
+                            <div class="form-group">
+                                <label class="form-label">Jenis Periode</label>
+                                <select id="periodeFilter" class="form-control" onchange="handlePeriodeChange()">
+                                    <option value="bulanan">Bulanan</option>
+                                    <option value="tahunan-ajaran">Tahun Ajaran (Juli-Juni)</option>
+                                </select>
+                            </div>
+                            <div class="form-group" id="tahunAjaranSelector" style="display: none;">
+                                <label class="form-label">Tahun Ajaran</label>
+                                <select id="tahunAjaranYear" class="form-control" onchange="updatePreview()"></select>
+                            </div>
+                        </div>
+
+                        <div id="generalDateFilters" style="display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap;">
+                            <div class="form-group" style="flex: 1; min-width: 220px;">
+                                <label class="form-label">Tanggal Awal</label>
+                                <input type="date" id="exportDateStart" class="form-control" onchange="updatePreview()">
+                            </div>
+                            <div class="form-group" style="flex: 1; min-width: 220px;">
+                                <label class="form-label">Tanggal Akhir</label>
+                                <input type="date" id="exportDateEnd" class="form-control" onchange="updatePreview()">
+                            </div>
+                        </div>
+                        
+                        <div id="bulananCheckboxContainer" style="margin-top: 15px; padding: 15px; background: #f8f9fa; border-radius: 6px;">
+                            <div class="form-group">
+                                <label class="form-label">Tahun</label>
+                                <select id="bulananYear" class="form-control" onchange="updatePreview()"></select>
+                            </div>
+                            
+                            <label class="form-label" style="display: block; margin-bottom: 10px;">Pilih Bulan</label>
+                            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-top: 10px;">
+                                <div style="display: flex; align-items: center; padding: 8px; background: white; border-radius: 4px; border: 1px solid #e5e7eb; cursor: pointer; transition: all 0.2s ease;">
+                                    <input type="checkbox" id="month1" class="monthCheckbox" value="01" onchange="updatePreview()" style="width: 18px; height: 18px; cursor: pointer;">
+                                    <label for="month1" style="margin-left: 10px; margin-bottom: 0; cursor: pointer; flex: 1; user-select: none;">Januari</label>
+                                </div>
+                                <div style="display: flex; align-items: center; padding: 8px; background: white; border-radius: 4px; border: 1px solid #e5e7eb; cursor: pointer; transition: all 0.2s ease;">
+                                    <input type="checkbox" id="month2" class="monthCheckbox" value="02" onchange="updatePreview()" style="width: 18px; height: 18px; cursor: pointer;">
+                                    <label for="month2" style="margin-left: 10px; margin-bottom: 0; cursor: pointer; flex: 1; user-select: none;">Februari</label>
+                                </div>
+                                <div style="display: flex; align-items: center; padding: 8px; background: white; border-radius: 4px; border: 1px solid #e5e7eb; cursor: pointer; transition: all 0.2s ease;">
+                                    <input type="checkbox" id="month3" class="monthCheckbox" value="03" onchange="updatePreview()" style="width: 18px; height: 18px; cursor: pointer;">
+                                    <label for="month3" style="margin-left: 10px; margin-bottom: 0; cursor: pointer; flex: 1; user-select: none;">Maret</label>
+                                </div>
+                                <div style="display: flex; align-items: center; padding: 8px; background: white; border-radius: 4px; border: 1px solid #e5e7eb; cursor: pointer; transition: all 0.2s ease;">
+                                    <input type="checkbox" id="month4" class="monthCheckbox" value="04" onchange="updatePreview()" style="width: 18px; height: 18px; cursor: pointer;">
+                                    <label for="month4" style="margin-left: 10px; margin-bottom: 0; cursor: pointer; flex: 1; user-select: none;">April</label>
+                                </div>
+                                <div style="display: flex; align-items: center; padding: 8px; background: white; border-radius: 4px; border: 1px solid #e5e7eb; cursor: pointer; transition: all 0.2s ease;">
+                                    <input type="checkbox" id="month5" class="monthCheckbox" value="05" onchange="updatePreview()" style="width: 18px; height: 18px; cursor: pointer;">
+                                    <label for="month5" style="margin-left: 10px; margin-bottom: 0; cursor: pointer; flex: 1; user-select: none;">Mei</label>
+                                </div>
+                                <div style="display: flex; align-items: center; padding: 8px; background: white; border-radius: 4px; border: 1px solid #e5e7eb; cursor: pointer; transition: all 0.2s ease;">
+                                    <input type="checkbox" id="month6" class="monthCheckbox" value="06" onchange="updatePreview()" style="width: 18px; height: 18px; cursor: pointer;">
+                                    <label for="month6" style="margin-left: 10px; margin-bottom: 0; cursor: pointer; flex: 1; user-select: none;">Juni</label>
+                                </div>
+                                <div style="display: flex; align-items: center; padding: 8px; background: white; border-radius: 4px; border: 1px solid #e5e7eb; cursor: pointer; transition: all 0.2s ease;">
+                                    <input type="checkbox" id="month7" class="monthCheckbox" value="07" onchange="updatePreview()" style="width: 18px; height: 18px; cursor: pointer;">
+                                    <label for="month7" style="margin-left: 10px; margin-bottom: 0; cursor: pointer; flex: 1; user-select: none;">Juli</label>
+                                </div>
+                                <div style="display: flex; align-items: center; padding: 8px; background: white; border-radius: 4px; border: 1px solid #e5e7eb; cursor: pointer; transition: all 0.2s ease;">
+                                    <input type="checkbox" id="month8" class="monthCheckbox" value="08" onchange="updatePreview()" style="width: 18px; height: 18px; cursor: pointer;">
+                                    <label for="month8" style="margin-left: 10px; margin-bottom: 0; cursor: pointer; flex: 1; user-select: none;">Agustus</label>
+                                </div>
+                                <div style="display: flex; align-items: center; padding: 8px; background: white; border-radius: 4px; border: 1px solid #e5e7eb; cursor: pointer; transition: all 0.2s ease;">
+                                    <input type="checkbox" id="month9" class="monthCheckbox" value="09" onchange="updatePreview()" style="width: 18px; height: 18px; cursor: pointer;">
+                                    <label for="month9" style="margin-left: 10px; margin-bottom: 0; cursor: pointer; flex: 1; user-select: none;">September</label>
+                                </div>
+                                <div style="display: flex; align-items: center; padding: 8px; background: white; border-radius: 4px; border: 1px solid #e5e7eb; cursor: pointer; transition: all 0.2s ease;">
+                                    <input type="checkbox" id="month10" class="monthCheckbox" value="10" onchange="updatePreview()" style="width: 18px; height: 18px; cursor: pointer;">
+                                    <label for="month10" style="margin-left: 10px; margin-bottom: 0; cursor: pointer; flex: 1; user-select: none;">Oktober</label>
+                                </div>
+                                <div style="display: flex; align-items: center; padding: 8px; background: white; border-radius: 4px; border: 1px solid #e5e7eb; cursor: pointer; transition: all 0.2s ease;">
+                                    <input type="checkbox" id="month11" class="monthCheckbox" value="11" onchange="updatePreview()" style="width: 18px; height: 18px; cursor: pointer;">
+                                    <label for="month11" style="margin-left: 10px; margin-bottom: 0; cursor: pointer; flex: 1; user-select: none;">November</label>
+                                </div>
+                                <div style="display: flex; align-items: center; padding: 8px; background: white; border-radius: 4px; border: 1px solid #e5e7eb; cursor: pointer; transition: all 0.2s ease;">
+                                    <input type="checkbox" id="month12" class="monthCheckbox" value="12" onchange="updatePreview()" style="width: 18px; height: 18px; cursor: pointer;">
+                                    <label for="month12" style="margin-left: 10px; margin-bottom: 0; cursor: pointer; flex: 1; user-select: none;">Desember</label>
+                                </div>
+                            </div>
+                        </div>
+                        <div id="exportStatusFilter" class="form-group" style="margin-top: 15px;">
+                            <label class="form-label" style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
+                                <input type="checkbox" id="showStatusInExport" onchange="updatePreview()" style="width: 16px; height: 16px;">
+                                <span>Tampilkan status penanganan pelanggaran</span>
+                            </label>
+                            <p style="margin: 0; color: #6b7280; font-size: 13px;">Centang untuk menampilkan status, kosongkan untuk menyembunyikannya.</p>
+                        </div>
+
+                        <div style="display: flex; gap: 10px; margin-top: 20px;">
+                            <button onclick="exportLaporan()" class="btn btn-success">
+                                <i class="fas fa-download"></i> Export
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Preview Area -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">Preview Laporan</h3>
+                    </div>
+                    <div class="card-body" id="previewArea" style="background: #f8f9fa; padding: 20px; border-radius: 8px; min-height: 400px; display: flex; flex-direction: column; justify-content: center; align-items: stretch;">
+                        <div class="empty-state" style="width: 100%;">
+                            <p style="color: var(--text-light);">Pratinjau laporan akan tampil di sini</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="../js/core/supabase-config.js"></script>
+    <script src="../js/core/supabase-data.js"></script>
+    <script src="../js/core/auth.js"></script>
+    <script src="../js/core/custom-select.js"></script>
+    <script src="../js/pages/export.js"></script>
+    
+    <script>
+        (function removeWaliKelasBarangMenu() {
+            try {
+                var user = JSON.parse(localStorage.getItem('kamtib_user') || 'null');
+                var role = String(user && user.role || '').toLowerCase().trim();
+                var username = String(user && (user.username || user.user) || '').toLowerCase().trim();
+                var name = String(user && user.name || '').toLowerCase().trim();
+                var isWaliKelas = username === 'wali kelas' || username === 'walikelas'
+                    || role.includes('wali kelas') || role.includes('walikelas') || role.includes('admin kelas')
+                    || name.includes('wali kelas');
+                if (isWaliKelas) {
+                    var link = document.getElementById('exportSidebarPelanggaranLink');
+                    if (link && link.closest('.sidebar-nav-item')) link.closest('.sidebar-nav-item').remove();
+                }
+            } catch (error) {}
+        })();
+    </script>
+
+    <!-- Logo override based on user role -->
+    <script>
+        function updateLogoByRole() {
+            const userStr = localStorage.getItem('kamtib_user');
+            console.log('User from localStorage:', userStr);
+            if (!userStr) {
+                console.warn('No user found in localStorage');
+                return;
+            }
+            try {
+                const user = JSON.parse(userStr);
+                console.log('Parsed user:', user);
+                console.log('User role:', user.role);
+                const logoImg = document.querySelector('.sidebar-logo img');
+                const subtitleEl = document.querySelector('.sidebar-subtitle');
+                console.log('Logo element:', logoImg);
+                if (user.role === 'Petugas KAMTIB') {
+                    console.log('Role is Petugas KAMTIB - updating logo');
+                    if (logoImg) {
+                        logoImg.src = '../Aset/logo/LOGO KAMTIB 78.webp';
+                        logoImg.alt = 'Logo KAMTIB';
+                        console.log('Logo updated to:', logoImg.src);
+                    }
+                    if (subtitleEl) {
+                        subtitleEl.textContent = 'KAMTIB SMANSARAJA';
+                    }
+                }
+
+                const role = String(user.role || '').toLowerCase();
+                const isGuruWali = role.includes('guru wali') && !role.includes('wali kelas');
+                if (isGuruWali) {
+                    const menuLink = document.getElementById('exportSidebarPelanggaranLink');
+                    if (menuLink) {
+                        menuLink.href = 'wali.html';
+                        menuLink.innerHTML = '<span class="sidebar-nav-icon"><i class="fas fa-user-graduate"></i></span> Pelanggaran';
+                    }
+                }
+            } catch (e) {
+                console.error('Error updating logo:', e);
+            }
+        }
+        document.addEventListener('DOMContentLoaded', updateLogoByRole);
+        if (document.readyState !== 'loading') updateLogoByRole();
+    </script>
+    <script src="../js/core/scroll-reveal.js"></script>
+</body>
+</html>

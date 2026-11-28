@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>Laporan Siswa - SIKAP SMANSA</title>
+	<link rel="stylesheet" href="../css/style.css">
+	<link rel="manifest" href="../manifest.json">
+	<script>
+		(function() {
+			try {
+				const user = JSON.parse(localStorage.getItem('kamtib_user') || '{}');
+				const role = String(user.role || '').toLowerCase();
+				const username = String(user.username || user.user || '').toLowerCase().trim();
+				const name = String(user.name || '').toLowerCase().trim();
+				const isWaliKelas = username === 'wali kelas' || username === 'walikelas'
+					|| role.includes('wali kelas') || role.includes('walikelas') || role.includes('admin kelas')
+					|| name.includes('wali kelas');
+				const isGuruWaliOnly = role.includes('guru wali') && !isWaliKelas;
+				const hidden = [];
+				if (isWaliKelas || isGuruWaliOnly) hidden.push('a[href="barangsitaan.html"]');
+				if (isGuruWaliOnly) hidden.push('a[href="dashboard.html"]', 'a[href="input.html"]', 'a[href="riwayat.html"]', 'a[href="laporan.html"]');
+				if (hidden.length) document.write(`<style>${hidden.join(', ')} { display: none !important; }</style>`);
+			} catch (error) {}
+		})();
+	</script>
+	<link rel="icon" type="image/webp" href="../Aset/logo/LOGO192.webp?v=35">
+	<link href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css" rel="stylesheet">
+	<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+	<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.all.min.js"></script>
+	<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+	<script src="../js/core/debug-log.js"></script>
+	<script src="../js/core/supabase-config.js"></script>
+	<script src="../js/core/supabase-data.js"></script>
+</head>
+<body class="dashboard-page report-review-page">
+	<div class="container-layout">
+		<aside class="sidebar" id="sidebar">
+			<div class="sidebar-header">
+				<div class="sidebar-logo">
+					<img src="../Aset/logo/LOGO SMANSA.webp" alt="Logo SMANSA">
+				</div>
+				<div>
+					<div class="sidebar-title">SIKAP SMANSA</div>
+					<div class="sidebar-subtitle">SMA Negeri 1 Singaraja</div>
+				</div>
+			</div>
+			<nav class="sidebar-nav">
+				<li class="sidebar-nav-item">
+					<a href="dashboard.html" class="sidebar-nav-link">
+						<span class="sidebar-nav-icon"><i class="fas fa-chart-line"></i></span>
+						Dashboard
+					</a>
+				</li>
+				<li class="sidebar-nav-item">
+					<a href="input.html" class="sidebar-nav-link">
+						<span class="sidebar-nav-icon"><i class="fas fa-plus-circle"></i></span>
+						Input Pelanggaran
+					</a>
+				</li>
+				<li class="sidebar-nav-item">
+					<a href="riwayat.html" class="sidebar-nav-link">
+						<span class="sidebar-nav-icon"><i class="fas fa-history"></i></span>
+						Data Pelanggaran
+					</a>
+				</li>
+				<li class="sidebar-nav-item">
+					<a href="barangsitaan.html" class="sidebar-nav-link">
+						<span class="sidebar-nav-icon"><i class="fas fa-box"></i></span>
+						Pendataan Barang Sitaan
+					</a>
+				</li>
+				<li class="sidebar-nav-item">
+					<a href="export.html" class="sidebar-nav-link">
+						<span class="sidebar-nav-icon"><i class="fas fa-file-download"></i></span>
+						Export & Cetak
+					</a>
+				</li>
+				<li class="sidebar-nav-item">
+					<a href="laporan.html" class="sidebar-nav-link active" aria-current="page">
+						<span class="sidebar-nav-icon"><i class="fas fa-bullhorn"></i></span>
+						Laporan Siswa
+					</a>
+				</li>
+				<li class="sidebar-nav-item" style="margin-top: 30px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 30px;">
+					<a href="#" onclick="logout(); return false;" class="sidebar-nav-link">
+						<span class="sidebar-nav-icon"><i class="fas fa-sign-out-alt"></i></span>
+						Logout
+					</a>
+				</li>
+			</nav>
+		</aside>
+
+		<div class="main-content">
+			<header class="header">
+				<h1 class="header-title">
+					<button class="hamburger" id="hamburger" aria-label="Buka navigasi">
+						<span></span>
+						<span></span>
+						<span></span>
+					</button>
+					Laporan Siswa
+				</h1>
+				<div class="header-right">
+					<div class="profile-info" onclick="toggleProfile()" role="button" tabindex="0" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleProfile(); }">
+						<div class="profile-avatar" id="avatarInitial">S</div>
+						<div>
+							<div class="profile-name" id="profileName">Staf</div>
+							<div class="profile-role" id="profileRole">Akses Staf</div>
+						</div>
+					</div>
+				</div>
+			</header>
+			<main class="content" aria-label="Tinjauan laporan siswa"></main>
+		</div>
+	</div>
+
+	<script src="../js/core/auth.js?v=42"></script>
+	<script src="../js/core/custom-select.js"></script>
+	<script>
+	(function () {
+		const REPORT_TABLE = 'RESPON_SMANSA_BERSUARA';
+		const REVIEW_TABLE = 'REVIEW_SMANSA_BERSUARA';
+		const EVIDENCE_BUCKET = 'smansa-bersuara-bukti';
+		const REVIEW_STATUS_OPTIONS = [
+			{ value: 'Baru', label: 'Belum' },
+			{ value: 'Ditindaklanjuti', label: 'Diproses' },
+			{ value: 'Selesai', label: 'Selesai' }
+		];
+
+		function getReviewStatusLabel(status) {
+			const value = String(status || 'Baru').trim().toLowerCase();
+			if (value === 'selesai') return 'Selesai';
+			if (value === 'ditinjau' || value === 'ditindaklanjuti' || value === 'sedang') return 'Sedang';
+			return 'Belum';
+		}
+
+		function escapeHtml(value) {
+			return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+		}
+
+		function formatDate(value) {
+			const date = value ? new Date(value) : null;
+			return date && !Number.isNaN(date.getTime()) ? date.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : '-';
+		}
+
+		function formatReportDate(value) {
+			const date = value ? new Date(value) : null;
+			return date && !Number.isNaN(date.getTime()) ? date.toLocaleDateString('id-ID', { dateStyle: 'medium' }) : '-';
+		}
+
+		function getAccount() {
+			try { return JSON.parse(localStorage.getItem('kamtib_user') || '{}'); } catch (error) { return {}; }
+		}
+
+		function getSenderName(row) {
+			const normalized = {};
+			Object.entries(row || {}).forEach(([key, value]) => normalized[String(key).toLowerCase().replace(/[^a-z0-9]/g, '')] = value);
+			for (const key of ['nama', 'name', 'namasiswa', 'namalengkap', 'fullname']) {
+				if (normalized[key] !== undefined && normalized[key] !== null && String(normalized[key]).trim()) return String(normalized[key]).trim();
+			}
+			return '';
+		}
+
+		async function loadSenderNames(client, reports) {
+			const names = new Map();
+			const missingNis = new Set();
+			(reports || []).forEach(report => {
+				const directName = String(report.nama_siswa || '').trim();
+				const nis = String(report.NIS || '').trim();
+				if (nis && directName) names.set(nis, directName);
+				else if (nis) missingNis.add(nis);
+			});
+			if (!missingNis.size) return names;
+
+			try {
+				const nisList = Array.from(missingNis).slice(0, 100);
+				const { data, error } = await client.from('DATA_SISWA').select('NIS,Nama').in('NIS', nisList).limit(100);
+				if (error) throw error;
+				(data || []).forEach(student => {
+					const normalized = {};
+					Object.entries(student).forEach(([key, value]) => normalized[String(key).toLowerCase().replace(/[^a-z0-9]/g, '')] = value);
+					const nis = String(normalized.nis || normalized.nissiswa || normalized.studentnis || normalized.studentid || '').trim();
+					const name = getSenderName(student);
+					if (nis && name) names.set(nis, name);
+				});
+			} catch (error) {
+				console.warn('Nama pengirim laporan lama tidak dapat dimuat:', error);
+			}
+			return names;
+		}
+
+		async function initReportInbox() {
+			const account = getAccount();
+			const role = String(account.role || '').toLowerCase();
+			const identity = [account.username, account.name, account.guardianCode].map(value => String(value || '').toLowerCase()).join(' ');
+			const allowed = role.includes('wali kelas') || role.includes('walikelas') || role.includes('admin kelas')
+				|| role.includes('pembina') || role.includes('guru bk') || role.includes('gurubk')
+				|| role.includes('petugas') || role.includes('kamtib')
+				|| identity.includes('wali kelas') || identity.includes('pembina') || identity.includes('guru bk')
+				|| identity.includes('petugas') || identity.includes('kamtib');
+			if (!allowed) {
+				window.location.href = 'dashboard.html';
+				return;
+			}
+
+			const client = window.supabaseClient;
+			const content = document.querySelector('.report-review-page .content');
+			if (!client?.auth || !content) return;
+
+			const authResult = await client.auth.getUser();
+			if (authResult.error || !authResult.data?.user?.id) {
+				content.innerHTML = '<div class="card voice-review-empty">Sesi Supabase tidak valid. Silakan logout dan login kembali.</div>';
+				return;
+			}
+
+			content.innerHTML = `
+				<section class="card voice-review-inbox" id="smansaVoiceReviewInbox">
+					<div class="voice-review-header"><div><h2>Laporan Siswa</h2><p>Tinjau laporan siswa dan catat tindak lanjut.</p></div></div>
+					<div class="voice-review-tabs" role="group" aria-label="Jenis laporan">
+						<button class="voice-review-tab" type="button" data-report-type="pelanggaran" aria-pressed="false">Pelanggaran</button>
+						<button class="voice-review-tab" type="button" data-report-type="perundungan" aria-pressed="true">Perundungan</button>
+					</div>
+					<div class="voice-review-controls"><label for="voiceReviewFilter">Status laporan</label>
+					<select id="voiceReviewFilter" class="form-control"><option value="semua">Semua status</option><option value="Belum">Belum</option><option value="Sedang">Sedang</option><option value="Selesai">Selesai</option></select></div>
+					<div class="voice-review-list" data-voice-list aria-live="polite" aria-busy="true"><div class="voice-review-empty">Memuat laporan...</div></div>
+				</section>`;
+			if (typeof window.initCustomSelects === 'function') window.initCustomSelects();
+
+			const inbox = content.querySelector('#smansaVoiceReviewInbox');
+			inbox.dataset.reportType = 'perundungan';
+
+			function renderInboxSkeleton() {
+				return Array.from({ length: 3 }, () => `
+					<div class="voice-review-skeleton" aria-hidden="true">
+						<div class="voice-review-skeleton-identity">
+							<span class="skeleton voice-review-skeleton-class"></span>
+							<span class="skeleton voice-review-skeleton-name"></span>
+						</div>
+						<span class="skeleton voice-review-skeleton-date"></span>
+						<span class="skeleton voice-review-skeleton-title"></span>
+						<span class="skeleton voice-review-skeleton-status"></span>
+					</div>
+				`).join('');
+			}
+
+			function showInboxSkeleton(list) {
+				list.setAttribute('aria-busy', 'true');
+				list.innerHTML = renderInboxSkeleton();
+			}
+
+			showInboxSkeleton(inbox.querySelector('[data-voice-list]'));
+
+			async function loadInbox() {
+				const list = inbox.querySelector('[data-voice-list]');
+				showInboxSkeleton(list);
+				try {
+					let { data: reports, error: reportError } = await client.from(REPORT_TABLE)
+						.select('id_laporan,nama_siswa,NIS,kelas,jenis_laporan,waktu,lokasi,pihak,kronologi,keterangan_tambahan,handphone,foto_bukti')
+						.order('waktu', { ascending: false })
+						.limit(100);
+					if (reportError && /foto_bukti|column|schema cache/i.test(reportError.message || '')) {
+						const fallbackResult = await client.from(REPORT_TABLE)
+							.select('id_laporan,nama_siswa,NIS,kelas,jenis_laporan,waktu,lokasi,pihak,kronologi,keterangan_tambahan,handphone')
+							.order('waktu', { ascending: false })
+							.limit(100);
+						reports = fallbackResult.data;
+						reportError = fallbackResult.error;
+					}
+					if (reportError) throw reportError;
+					const rows = reports || [];
+					const reportsWithEvidence = await Promise.all(rows.map(async report => {
+						if (!report.foto_bukti) return report;
+						try {
+							const { data, error } = await client.storage.from(EVIDENCE_BUCKET).createSignedUrl(report.foto_bukti, 3600);
+						if (error) throw error;
+						return { ...report, foto_bukti_url: data?.signedUrl || '' };
+						} catch (error) {
+							console.warn('Foto bukti laporan tidak dapat dibuka:', error && error.message ? error.message : error);
+							return { ...report, foto_bukti_url: '' };
+						}
+					}));
+					const names = await loadSenderNames(client, rows);
+					const ids = rows.map(row => row.id_laporan).filter(Boolean);
+					let reviews = [];
+					if (ids.length) {
+						const { data: reviewRows, error: reviewError } = await client.from(REVIEW_TABLE)
+							.select('user_id,nama_siswa,status,jadwal_konseling,keterangan')
+							.in('user_id', ids);
+						if (reviewError) throw reviewError;
+						reviews = reviewRows || [];
+					}
+					const reviewMap = new Map(reviews.map(review => [review.user_id, review]));
+					const views = reportsWithEvidence.map(report => {
+						const review = reviewMap.get(report.id_laporan) || null;
+						return { report, review, senderName: names.get(String(report.NIS || '').trim()) || review?.nama_siswa || '', status: getReviewStatusLabel(review?.status) };
+					});
+					inbox._voiceViews = views;
+					renderInbox();
+				} catch (error) {
+					console.error('Gagal memuat laporan:', error);
+					list.setAttribute('aria-busy', 'false');
+					list.innerHTML = '<div class="voice-review-empty">Laporan belum dapat dimuat. Pastikan SQL Supabase dan akses reviewer sudah diterapkan.</div>';
+				}
+			}
+
+			function renderInbox() {
+				const list = inbox.querySelector('[data-voice-list]');
+				list.setAttribute('aria-busy', 'false');
+				const filter = inbox.querySelector('#voiceReviewFilter').value;
+				const reportType = inbox.dataset.reportType || 'perundungan';
+				const views = (inbox._voiceViews || []).filter(view => {
+					const category = String(view.report.jenis_laporan || '').trim().toLowerCase();
+					const isViolation = category.startsWith('pelanggaran siswa:');
+					return (reportType === 'pelanggaran' ? isViolation : !isViolation)
+						&& (filter === 'semua' || view.status === filter);
+				});
+				if (!views.length) {
+					const label = reportType === 'pelanggaran' ? 'pelanggaran' : 'perundungan';
+					list.innerHTML = `<div class="voice-review-empty">Tidak ada laporan ${label} pada status ini.</div>`;
+					return;
+				}
+				list.innerHTML = views.map(({ report, review, senderName, status }) => {
+					const isViolationReport = String(report.jenis_laporan || '').trim().toLowerCase().startsWith('pelanggaran siswa:');
+					const reportTitle = isViolationReport
+						? String(report.jenis_laporan || '').replace(/^pelanggaran siswa:\s*/i, '')
+						: report.jenis_laporan || 'Laporan';
+					const reporterName = report.nama_siswa || senderName || review?.nama_siswa || 'Nama belum tersedia';
+					return `
+					<details class="voice-review-item">
+						<summary class="voice-review-summary">
+							<div class="voice-review-summary-content">
+								<div class="voice-review-identity ${isViolationReport ? 'is-reported-student' : ''}">${isViolationReport
+									? `<span class="voice-review-reported-label">Siswa terlapor</span><strong>${escapeHtml(report.pihak || 'Nama belum tersedia')}</strong>`
+									: `<span class="voice-review-class">[${escapeHtml(report.kelas || '-')}]</span><strong>${escapeHtml(senderName || 'Nama belum tersedia')}<span class="voice-review-nis">:${escapeHtml(report.NIS || '-')}</span></strong>`}</div>
+								<time class="voice-review-date">${escapeHtml(formatReportDate(report.waktu))}</time>
+								<div class="voice-review-report-title ${isViolationReport ? 'is-violation' : ''}">${isViolationReport ? 'Pelanggaran: ' : ''}${escapeHtml(reportTitle)}</div>
+								<span class="voice-review-status" data-status="${escapeHtml(status)}">${escapeHtml(status)}</span>
+							</div>
+						</summary>
+						<div class="voice-review-body">
+							<div class="voice-review-details">
+								${isViolationReport ? `<p class="voice-review-wide"><strong>Nama pelapor:</strong><br>${escapeHtml(reporterName)} · NIS ${escapeHtml(report.NIS || '-')} · Kelas ${escapeHtml(report.kelas || '-')}</p>` : ''}
+								${isViolationReport
+									? `<p><strong>Tanggal pelanggaran:</strong><br>${escapeHtml(formatDate(report.waktu))}</p>`
+									: `<p><strong>Waktu kejadian:</strong><br>${escapeHtml(formatDate(report.waktu))}</p><p><strong>Lokasi:</strong><br>${escapeHtml(report.lokasi || '-')}</p>`}
+								<p><strong>Nomor telepon:</strong><br>${escapeHtml(report.handphone || '-')}</p>
+								${!isViolationReport ? `<p><strong>Pihak terkait:</strong><br>${escapeHtml(report.pihak || '-')}</p><p class="voice-review-wide"><strong>Kronologi:</strong><br>${escapeHtml(report.kronologi || '-')}</p>` : ''}
+								<p class="voice-review-wide"><strong>Keterangan tambahan:</strong><br>${escapeHtml(report.keterangan_tambahan || '-')}</p>
+							</div>
+							${report.foto_bukti_url ? `<figure class="voice-review-evidence"><figcaption>Foto bukti</figcaption><a href="${escapeHtml(report.foto_bukti_url)}" target="_blank" rel="noopener noreferrer"><img src="${escapeHtml(report.foto_bukti_url)}" alt="Foto bukti laporan" loading="lazy"></a></figure>` : ''}
+							<button class="btn btn-secondary voice-review-toggle" type="button" data-review-toggle data-closed-label="${review ? 'Ubah tinjauan' : 'Tinjau laporan'}" aria-expanded="false"><i class="fas fa-pen"></i> <span data-review-toggle-label>${review ? 'Ubah tinjauan' : 'Tinjau laporan'}</span></button>
+							<form class="voice-review-form" data-report-response="${escapeHtml(report.id_laporan)}" data-student-name="${escapeHtml(review?.nama_siswa || senderName || '')}" hidden>
+								<div class="form-group"><label class="form-label"></label><textarea class="form-control" name="keterangan" minlength="2" maxlength="2000" required>${escapeHtml(review?.keterangan || '')}</textarea></div>
+								<div class="form-group"><label class="form-label">Status tindak lanjut</label><select class="form-control" name="status" required>${REVIEW_STATUS_OPTIONS.map(option => `<option value="${option.value}" ${option.label === status ? 'selected' : ''}>${option.label}</option>`).join('')}</select></div>
+								<div class="form-group"><label class="form-label">Jadwal konseling</label><input class="form-control" type="datetime-local" name="jadwal_konseling" value="${review?.jadwal_konseling ? new Date(review.jadwal_konseling).toISOString().slice(0, 16) : ''}"></div>
+								<button class="btn btn-primary" type="submit"><i class="fas fa-save"></i> Simpan tinjauan</button>
+							</form>
+							<section class="voice-review-result" aria-label="Hasil tinjauan ${isViolationReport ? 'laporan pelanggaran' : 'laporan perundungan'}">
+								<h3>${isViolationReport ? 'Hasil Tinjauan Pelanggaran' : 'Hasil Tinjauan Perundungan'}</h3>
+								<div class="voice-review-history">${review ? `<div class="voice-review-reply"><strong>${escapeHtml(getReviewStatusLabel(review.status))}</strong><p>${escapeHtml(review.keterangan || '-')}</p>${review.jadwal_konseling ? `<small>Konseling: ${escapeHtml(formatDate(review.jadwal_konseling))}</small>` : ''}</div>` : '<p class="voice-review-empty">Belum ada tanggapan.</p>'}</div>
+							</section>
+						</div>
+					</details>`;
+				}).join('');
+				if (typeof window.initCustomSelects === 'function') window.initCustomSelects();
+			}
+
+			inbox.querySelectorAll('[data-report-type]').forEach(button => {
+				button.addEventListener('click', () => {
+					inbox.dataset.reportType = button.dataset.reportType;
+					inbox.querySelectorAll('[data-report-type]').forEach(tab => {
+						tab.setAttribute('aria-pressed', String(tab === button));
+					});
+					renderInbox();
+				});
+			});
+
+			inbox.addEventListener('click', event => {
+				const toggle = event.target.closest('[data-review-toggle]');
+				if (!toggle) return;
+				const form = toggle.parentElement.querySelector('.voice-review-form');
+				if (!form) return;
+				const isOpening = form.hidden;
+				form.hidden = !isOpening;
+				toggle.setAttribute('aria-expanded', String(isOpening));
+				toggle.querySelector('[data-review-toggle-label]').textContent = isOpening ? 'Tutup tinjauan' : toggle.dataset.closedLabel;
+				if (isOpening) form.elements.keterangan.focus();
+			});
+
+			inbox.querySelector('#voiceReviewFilter').addEventListener('change', renderInbox);
+			inbox.addEventListener('submit', async event => {
+				const form = event.target.closest('[data-report-response]');
+				if (!form) return;
+				event.preventDefault();
+				if (!form.reportValidity()) return;
+				const button = form.querySelector('button[type="submit"]');
+				button.disabled = true;
+				button.innerHTML = 'Menyimpan...';
+				const payload = {
+					user_id: form.dataset.reportResponse,
+					nama_siswa: form.dataset.studentName,
+					status: form.elements.status.value,
+					jadwal_konseling: form.elements.jadwal_konseling.value ? new Date(form.elements.jadwal_konseling.value).toISOString() : null,
+					keterangan: form.elements.keterangan.value.trim()
+				};
+				try {
+					const { error } = await client.from(REVIEW_TABLE).upsert(payload, { onConflict: 'user_id' });
+					if (error) throw error;
+					await loadInbox();
+					Swal.fire({ icon: 'success', title: 'Tanggapan terkirim', text: 'Status dan hasil tinjauan berhasil disimpan.', timer: 1800, showConfirmButton: false });
+				} catch (error) {
+					console.error('Gagal menyimpan tanggapan:', error);
+					button.disabled = false;
+					button.innerHTML = '<i class="fas fa-reply"></i> Coba lagi';
+					Swal.fire({ icon: 'error', title: 'Tanggapan belum berhasil', text: error.message || 'Periksa akses Supabase.' });
+				}
+			});
+
+			await loadInbox();
+		}
+
+		document.addEventListener('DOMContentLoaded', () => {
+			if (typeof updateProfileInfo === 'function') updateProfileInfo();
+			if (typeof setupMobileMenu === 'function') setupMobileMenu();
+			initReportInbox();
+		});
+	})();
+	</script>
+	<script src="../js/core/scroll-reveal.js"></script>
+</body>
+</html>

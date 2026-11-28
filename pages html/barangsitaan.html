@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pendataan Barang Sitaan - SIKAP SMANSA</title>
+    <link rel="stylesheet" href="../css/style.css">
+    <link rel="manifest" href="../manifest.json">
+    <link rel="icon" type="image/webp" href="../Aset/logo/LOGO192.webp?v=35">
+    <!-- SweetAlert2 -->
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.all.min.js"></script>
+    <link href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css" rel="stylesheet">
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="../js/core/supabase-config.js"></script>
+    <script src="../js/core/supabase-data.js"></script>
+    <script>
+    (function() {
+        var user = localStorage.getItem('kamtib_user');
+        if (user) {
+            try {
+                var parsed = JSON.parse(user);
+                var role = String(parsed.role || '').toLowerCase();
+                if (role.includes('guru wali') && !role.includes('wali kelas')) {
+                    document.write('<style>a[href="laporan.html"] { display: none !important; }</style>');
+                }
+                var username = String(parsed.username || parsed.user || '').toLowerCase().trim();
+                var name = String(parsed.name || '').toLowerCase().trim();
+                if (username === 'wali kelas' || username === 'walikelas'
+                    || role.includes('wali kelas') || role.includes('walikelas') || role.includes('admin kelas')
+                    || name.includes('wali kelas')) {
+                    window.location.href = 'dashboard.html';
+                }
+            } catch(e) {}
+        }
+    })();
+    </script>
+</head>
+<body>
+    <div class="container-layout">
+        <!-- Sidebar -->
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header">
+                <div class="sidebar-logo">
+                    <img src="../Aset/logo/LOGO SMANSA.webp" alt="Logo SMANSA">
+                </div>
+                <div>
+                    <div class="sidebar-title">SIKAP SMANSA</div>
+                    <div class="sidebar-subtitle">SMA Negeri 1 Singaraja</div>
+                </div>
+            </div>
+
+            <nav class="sidebar-nav">
+                <li class="sidebar-nav-item">
+                    <a href="dashboard.html" class="sidebar-nav-link">
+                        <span class="sidebar-nav-icon"><i class="fas fa-chart-line"></i></span>
+                        Dashboard
+                    </a>
+                </li>
+                <li class="sidebar-nav-item">
+                    <a href="input.html" class="sidebar-nav-link">
+                        <span class="sidebar-nav-icon"><i class="fas fa-plus-circle"></i></span>
+                        Input Pelanggaran
+                    </a>
+                </li>
+                <li class="sidebar-nav-item">
+                    <a href="riwayat.html" class="sidebar-nav-link">
+                        <span class="sidebar-nav-icon"><i class="fas fa-history"></i></span>
+                        Data Pelanggaran
+                    </a>
+                </li>
+                <li class="sidebar-nav-item">
+                    <a href="barangsitaan.html" class="sidebar-nav-link active">
+                        <span class="sidebar-nav-icon"><i class="fas fa-box"></i></span>
+                        Pendataan Barang Sitaan
+                    </a>
+                </li>
+                <li class="sidebar-nav-item">
+                    <a href="export.html" class="sidebar-nav-link">
+                        <span class="sidebar-nav-icon"><i class="fas fa-file-download"></i></span>
+                        Export & Cetak
+                    </a>
+                </li>
+                <li class="sidebar-nav-item">
+                    <a href="laporan.html" class="sidebar-nav-link">
+                        <span class="sidebar-nav-icon"><i class="fas fa-bullhorn"></i></span>
+                        Laporan Siswa
+                    </a>
+                </li>
+                <li class="sidebar-nav-item" style="margin-top: 30px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 30px;">
+                    <a href="#" onclick="logout(); return false;" class="sidebar-nav-link">
+                        <span class="sidebar-nav-icon"><i class="fas fa-sign-out-alt"></i></span>
+                        Logout
+                    </a>
+                </li>
+            </nav>
+        </aside>
+
+        <!-- Main Content -->
+        <div class="main-content">
+            <!-- Header -->
+            <header class="header">
+                <h1 class="header-title">
+                    <button class="hamburger" id="hamburger">
+                        <span></span>
+                        <span></span>
+                        <span></span>
+                    </button>
+                    Pendataan Barang Sitaan
+                </h1>
+                <div class="header-right">
+                    <div class="profile-info" onclick="toggleProfile()">
+                        <div class="profile-avatar" id="avatarInitial">A</div>
+                        <div>
+                            <div class="profile-name" id="profileName">Admin</div>
+                            <div class="profile-role" id="profileRole">Administrator</div>
+                        </div>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Content -->
+            <div class="content">
+                <!-- Input Form -->
+                <div class="card" style="margin-bottom: 30px;">
+                    <div class="card-header">
+                        <h3 class="card-title">Input Barang Sitaan</h3>
+                    </div>
+                    <div class="card-body">
+                        <form id="barangForm">
+                            <div class="grid-2">
+                                <div class="form-group">
+                                    <label class="form-label">Jenis Barang</label>
+                                    <input type="text" id="jenisBarang" class="form-control" placeholder="Contoh: Jedai, Make-up" required>
+                                </div>
+
+                                <div class="form-group">
+                                    <label class="form-label">Pencatat</label>
+                                    <div style="position: relative;">
+                                        <input type="text" id="pencatatInput" class="form-control" autocomplete="off" placeholder="Ketik nama pencatat...">
+                                        <ul id="pencatatSuggestions" style="position: absolute; z-index: 10; left: 0; right: 0; margin: 0; padding: 0; list-style: none; max-height: 220px; overflow-y: auto; background: #fff; border: 1px solid #d1d5db; border-top: none; display: none;"></ul>
+                                    </div>
+                                </div>
+
+                                <div class="form-group">
+                                    <label class="form-label">Tanggal</label>
+                                    <input type="date" id="tanggalBarang" class="form-control" required>
+                                </div>
+
+                            </div>
+
+                            <!-- Nama & Info Siswa (Auto-fill) -->
+                            <div class="grid-2">
+                                <div class="form-group">
+                                    <label class="form-label">Cari Nama Siswa</label>
+                                    <input type="text" id="namaSiswaInput" class="form-control" placeholder="Ketik nama atau pilih kelas untuk memfilter">
+                                    <ul id="namaSuggestions" style="list-style:none; margin:6px 0 0 0; padding:6px; border:1px solid #e5e7eb; border-radius:6px; max-height:160px; overflow:auto; display:none; background:#fff;"></ul>
+                                </div>
+
+                                <div class="form-group">
+                                    <label class="form-label">Kelas</label>
+                                    <select id="kelasFilter" class="form-control">
+                                        <option value="">-- Semua Kelas --</option>
+                                    </select>
+                                </div>
+
+
+                                <div class="form-group">
+                                    <label class="form-label">Guru Wali</label>
+                                    <div style="position: relative;">
+                                        <input type="text" id="guruWali" class="form-control" autocomplete="off" placeholder="Ketik nama guru wali...">
+                                    </div>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Wali Kelas</label>
+                                    <div style="position: relative;">
+                                        <input type="text" id="waliKelas" class="form-control" autocomplete="off" placeholder="Ketik nama wali kelas...">
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label">Foto Barang</label>
+                                <div style="display: flex; gap: 10px;">
+                                    <button type="button" class="btn btn-primary" id="startCameraBtn">
+                                        <i class="fas fa-camera"></i> Ambil Foto
+                                    </button>
+                                    <button type="button" class="btn btn-secondary" onclick="document.getElementById('fotoPilih').click()">
+                                        <i class="fas fa-image"></i> Pilih Galeri
+                                    </button>
+                                    <button type="button" class="btn btn-success" id="captureBtn" style="display:none;">
+                                        <i class="fas fa-check-circle"></i> Tangkap
+                                    </button>
+                                    <button type="button" class="btn btn-danger" id="stopCameraBtn" style="display:none;">
+                                        <i class="fas fa-times"></i> Stop
+                                    </button>
+                                </div>
+                                <div style="margin-top:10px; display:flex; gap:10px; align-items:flex-start;">
+                                    <video id="cameraStream" autoplay playsinline style="width:240px; height:auto; border-radius:8px; display:none; background:#000;"></video>
+                                    <div id="fotoPreview" style="margin-top: 10px;">
+                                        <img id="fotoPreviewImg" style="max-width: 200px; max-height: 150px; border-radius: 8px; display: none;">
+                                    </div>
+                                </div>
+                                <input type="file" id="fotoPilih" accept="image/*" style="display: none;" onchange="handleFileSelect(event)">
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label">Keterangan</label>
+                                <textarea id="keteranganBarang" class="form-control" rows="2" placeholder="Catatan internal KAMTIB tentang barang"></textarea>
+                            </div>
+
+                            <div class="grid-2">
+                                <div class="form-group">
+                                    <label class="form-label">Batas Waktu Pengambilan</label>
+                                        <div style="display: flex; gap: 10px; align-items: stretch;">
+                                            <input type="date" id="batasWaktuPengambilan" class="form-control">
+                                            <input type="time" id="batasWaktuPengambilanTime" class="form-control">
+                                        </div>
+                                    <label class="form-label">Keterangan untuk Siswa</label>
+                                    <input type="text" id="keteranganExternal" class="form-control" placeholder="Pesan untuk siswa (cth: Ambil di ruang KAMTIB)">
+                                </div>
+                            </div>
+
+                            <div style="display: flex; gap: 10px; justify-content: flex-end;">
+                                <button type="reset" class="btn btn-secondary">
+                                    <i class="fas fa-redo"></i> Reset
+                                </button>
+                                <button type="submit" class="btn btn-primary">
+                                    <i class="fas fa-save"></i> Simpan Barang
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Surat Pengambilan Barang -->
+                <div class="card" style="margin-bottom: 30px;">
+                    <div class="card-header">
+                        <h3 class="card-title">Surat Pernyataan Pengambilan Barang Sitaan</h3>
+                    </div>
+                    <div class="card-body action-card-body">
+                        <button type="button" id="cetakSp2bsBtn" class="btn btn-primary btn-lg" onclick="prepareAndPrintSp2bs()">
+                            <i class="fas fa-print"></i> CETAK SP2BS KAMTIB
+                        </button>
+                        <div id="suratContent" style="display: none;"></div>
+                    </div>
+                </div>
+
+                <!-- Data Table -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">Daftar Barang Sitaan</h3>
+                    </div>
+                    <div style="margin-bottom: 20px; padding: 20px 0 0 20px;">
+                        <input type="text" id="searchBarang" placeholder="Cari jenis barang atau nama pembawa..." class="form-control" style="max-width: 300px;">
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    <th style="width: 50px;">No</th>
+                                    <th>Tanggal</th>
+                                    <th>Nama Pembawa</th>
+                                    <th>Kelas</th>
+                                    <th>Jenis Barang</th>
+                                    <th>Pencatat</th>
+                                    <th style="width: 80px;">Foto</th>
+                                    <th style="min-width: 260px;">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tableBarangBody">
+                                <tr aria-hidden="true">
+                                    <td colspan="8">
+                                        <div class="skeleton-table">
+                                            <div class="skeleton-table-row"><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></div>
+                                            <div class="skeleton-table-row"><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></div>
+                                            <div class="skeleton-table-row"><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></div>
+                                            <div class="skeleton-table-row"><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></div>
+                                        </div>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <!-- Pagination -->
+                    <div class="barang-pagination">
+                        <div id="barangPaginationInfo" class="barang-pagination-info"></div>
+                        <div id="barangPaginationControls" class="barang-pagination-controls"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Foto Preview Modal -->
+    <div class="modal" id="fotoModal">
+        <div class="modal-content" style="max-width: 600px;">
+            <div class="modal-header">
+                <h3 class="modal-title">Lihat Foto</h3>
+                <button class="close-btn" onclick="closeFotoModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <img id="fotoModalImg" alt="Preview foto barang sitaan" style="width: 100%; max-height: 400px; object-fit: contain; border-radius: 8px;">
+            </div>
+        </div>
+    </div>
+
+    <script src="../js/core/debug-log.js"></script>
+    <script src="../js/core/auth.js"></script>
+    <script src="../js/core/officer-options.js"></script>
+    <script src="../js/core/custom-select.js"></script>
+    <script src="../js/pages/barang-sitaan.js"></script>
+    
+    <!-- Logo override based on user role -->
+    <script>
+        function updateLogoByRole() {
+            const userStr = localStorage.getItem('kamtib_user');
+            console.log('User from localStorage:', userStr);
+            if (!userStr) {
+                console.warn('No user found in localStorage');
+                return;
+            }
+            try {
+                const user = JSON.parse(userStr);
+                console.log('Parsed user:', user);
+                console.log('User role:', user.role);
+                const logoImg = document.querySelector('.sidebar-logo img');
+                const subtitleEl = document.querySelector('.sidebar-subtitle');
+                console.log('Logo element:', logoImg);
+                if (user.role === 'Petugas KAMTIB') {
+                    console.log('Role is Petugas KAMTIB - updating logo');
+                    if (logoImg) {
+                        logoImg.src = '../Aset/logo/LOGO KAMTIB 78.webp';
+                        logoImg.alt = 'Logo KAMTIB';
+                        console.log('Logo updated to:', logoImg.src);
+                    }
+                    if (subtitleEl) {
+                        subtitleEl.textContent = 'KAMTIB SMANSARAJA';
+                    }
+                }
+            } catch (e) {
+                console.error('Error updating logo:', e);
+            }
+        }
+        document.addEventListener('DOMContentLoaded', updateLogoByRole);
+        if (document.readyState !== 'loading') updateLogoByRole();
+    </script>
+    <script src="../js/core/scroll-reveal.js"></script>
+</body>
+</html>

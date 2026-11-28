@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Guru Wali - SIKAP SMANSA</title>
+    <script>
+        (function() {
+            try {
+                const userRaw = localStorage.getItem('kamtib_user');
+                if (!userRaw) return;
+                const user = JSON.parse(userRaw);
+                const role = String(user.role || '').toLowerCase();
+                const isGuruWali = role.includes('guru wali') && !role.includes('wali kelas');
+                if (isGuruWali) {
+                    const root = document.documentElement;
+                    root.style.setProperty('--primary-navy', '#0f1d3d');
+                    root.style.setProperty('--primary-dark', '#061829');
+                    root.style.setProperty('--primary-blue', '#1e3a5f');
+                    root.style.setProperty('--accent-light', '#2436fb');
+                    root.style.setProperty('--danger', '#3b82f6');
+                    root.setAttribute('data-role', 'guru-wali');
+                }
+            } catch (e) {}
+        })();
+    </script>
+    <link rel="stylesheet" href="../css/style.css">
+    <link rel="manifest" href="../manifest.json">
+    <link rel="icon" type="image/webp" href="../Aset/logo/LOGO192.webp?v=35">
+    <!-- Guru Wali Portal Color Override: Blue instead of Red -->
+    <style>
+        :root {
+            --primary-navy: #0f1d3d;
+            --primary-dark: #061829;
+            --primary-blue: #1e3a5f;
+            --accent-light: #2436fb;
+            --danger: #3b82f6;
+        }
+        .spinner {
+            border: 4px solid #e0e7ff;
+            border-top-color: #1e3a5f;
+        }
+    </style>
+    <!-- SweetAlert2 -->
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.all.min.js"></script>
+    <link href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css" rel="stylesheet">
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="../js/core/debug-log.js"></script>
+    <script src="../js/core/supabase-config.js"></script>
+    <script src="../js/core/supabase-data.js"></script>
+</head>
+<body>
+    <div class="container-layout guru-wali-page">
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header">
+                <div class="sidebar-logo">
+                    <img src="../Aset/logo/LOGO SMANSA.webp" alt="Logo SMANSA">
+                </div>
+                <div>
+                    <div class="sidebar-title">Guru Wali</div>
+                    <div class="sidebar-subtitle">SMA Negeri 1 Singaraja</div>
+                </div>
+            </div>
+            <nav class="sidebar-nav">
+                <li class="sidebar-nav-item">
+                    <a href="wali.html" class="sidebar-nav-link active">
+                        <span class="sidebar-nav-icon"><i class="fas fa-user-graduate"></i></span>
+                        Pelanggaran
+                    </a>
+                </li>
+                <li class="sidebar-nav-item">
+                    <a href="export.html" class="sidebar-nav-link">
+                        <span class="sidebar-nav-icon"><i class="fas fa-file-download"></i></span>
+                        Export
+                    </a>
+                </li>
+                <li class="sidebar-nav-item" style="margin-top: 30px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 30px;">
+                    <a href="#" onclick="logout(); return false;" class="sidebar-nav-link">
+                        <span class="sidebar-nav-icon"><i class="fas fa-sign-out-alt"></i></span>
+                        Logout
+                    </a>
+                </li>
+            </nav>
+        </aside>
+
+        <div class="main-content">
+            <header class="header">
+                <h1 class="header-title">
+                    <button class="hamburger" id="hamburger">
+                        <span></span>
+                        <span></span>
+                        <span></span>
+                    </button>
+                    Anak Wali & Pelanggaran
+                </h1>
+                <div class="header-right">
+                    <div class="profile-info" onclick="toggleProfile()">
+                        <div class="profile-avatar" id="avatarInitial">W</div>
+                        <div>
+                            <div class="profile-name" id="profileName">Guru Wali</div>
+                            <div class="profile-role" id="profileRole">Wali Kelas</div>
+                        </div>
+                    </div>
+                </div>
+            </header>
+
+            <div class="content">
+                <div class="card" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 20px;">
+                    <h2 style="grid-column: 1 / -1; margin: 0 0 4px;">Pelanggaran Anak Wali</h2>
+                    <div class="stat-card primary">
+                        <div class="stat-content">
+                            <h3 id="summaryStudents">-</h3>
+                            <p>Jumlah Siswa Melanggar</p>
+                        </div>
+                    </div>
+                    <div class="stat-card success">
+                        <div class="stat-content">
+                            <h3 id="summaryViolations">-</h3>
+                            <p>Total Pelanggaran</p>
+                        </div>
+                    </div>
+                    <div class="stat-card warning">
+                        <div class="stat-content">
+                            <h3 id="summaryPoints">-</h3>
+                            <p>Total Poin</p>
+                        </div>
+                    </div>
+                </div>
+
+                <section class="card mt-30 intervention-status-card guru-wali-intervention-card" id="guruWaliInterventionCard" hidden>
+                    <div class="card-header">
+                        <h3 class="card-title">Pemantauan Pembinaan Tingkat Lanjut</h3>
+                    </div>
+                    <div class="guru-wali-intervention-toolbar">
+                        <label class="form-label" for="guruWaliInterventionSearch">Cari anak perwalian</label>
+                        <input type="search" class="form-control" id="guruWaliInterventionSearch" placeholder="Nama siswa atau kelas" autocomplete="off">
+                    </div>
+                    <div class="table-responsive intervention-status-responsive">
+                        <table class="table intervention-status-table">
+                            <thead>
+                                <tr>
+                                    <th>Nama Siswa</th>
+                                    <th>Kelas</th>
+                                    <th>Total Poin</th>
+                                    <th>Rentang Poin</th>
+                                    <th>Status Tindak Lanjut</th>
+                                    <th>Jenis Sanksi</th>
+                                </tr>
+                            </thead>
+                            <tbody id="guruWaliInterventionBody">
+                                <tr><td colspan="6" class="text-center">Memuat data pembinaan...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="intervention-pagination" id="guruWaliInterventionPagination" hidden>
+                        <span id="guruWaliInterventionPaginationInfo"></span>
+                        <div class="intervention-pagination-buttons">
+                            <button type="button" class="btn btn-sm btn-secondary" id="guruWaliInterventionPrevious">Sebelumnya</button>
+                            <button type="button" class="btn btn-sm btn-secondary" id="guruWaliInterventionNext">Berikutnya</button>
+                        </div>
+                    </div>
+                </section>
+
+                <div class="card mt-20" style="margin-bottom: 20px;">
+                    <div class="filter-group" style="flex-wrap: wrap; gap: 12px;">
+                        <div style="flex: 1; min-width: 220px;">
+                            <label class="form-label">Cari Nama Siswa</label>
+                            <input id="searchInput" class="form-control" placeholder="Cari nama siswa..." type="text">
+                        </div>
+                        <div style="flex: 1; min-width: 180px;">
+                            <label class="form-label">Pilih Kelas</label>
+                            <select id="filterClass" class="form-control">
+                                <option value="">Semua Kelas</option>
+                            </select>
+                        </div>
+                        <div style="flex: 1; min-width: 180px;">
+                            <label class="form-label">Pilih Bulan</label>
+                            <select id="filterMonth" class="form-control">
+                                <option value="">Semua Bulan</option>
+                            </select>
+                        </div>
+                        <div style="align-self: flex-end;">
+                            <button onclick="resetFilters()" class="btn btn-secondary" style="min-width: 140px;">Reset</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="table-responsive">
+                        <table class="table" id="violationsTable">
+                            <thead>
+                                <tr>
+                                    <th style="width: 120px;">Tanggal</th>
+                                    <th>Nama Siswa</th>
+                                    <th style="width: 100px;">Kelas</th>
+                                    <th>Pelanggaran</th>
+                                    <th style="width: 80px;">Poin</th>
+                                    <th>Catatan</th>
+                                    <th class="guru-wali-status-heading">Status penanganan</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tableBody">
+                                <tr aria-hidden="true">
+                                    <td colspan="7">
+                                        <div class="skeleton-table">
+                                            <div class="skeleton-table-row"><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></div>
+                                            <div class="skeleton-table-row"><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></div>
+                                            <div class="skeleton-table-row"><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></div>
+                                            <div class="skeleton-table-row"><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></div>
+                                        </div>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="intervention-pagination" id="waliViolationPagination" hidden>
+                        <span id="waliViolationPaginationInfo"></span>
+                        <div class="intervention-pagination-buttons">
+                            <button type="button" class="btn btn-sm btn-secondary" id="waliViolationPrevious">Sebelumnya</button>
+                            <button type="button" class="btn btn-sm btn-secondary" id="waliViolationNext">Berikutnya</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="../js/core/auth.js"></script>
+    <script src="../js/core/custom-select.js"></script>
+    <script src="../js/pages/wali.js"></script>
+    
+    <!-- Logo override based on user role -->
+    <script>
+        function updateLogoByRole() {
+            const userStr = localStorage.getItem('kamtib_user');
+            console.log('User from localStorage:', userStr);
+            if (!userStr) {
+                console.warn('No user found in localStorage');
+                return;
+            }
+            try {
+                const user = JSON.parse(userStr);
+                console.log('Parsed user:', user);
+                console.log('User role:', user.role);
+                const logoImg = document.querySelector('.sidebar-logo img');
+                const subtitleEl = document.querySelector('.sidebar-subtitle');
+                console.log('Logo element:', logoImg);
+                if (user.role === 'Petugas KAMTIB') {
+                    console.log('Role is Petugas KAMTIB - updating logo');
+                    if (logoImg) {
+                        logoImg.src = '../Aset/logo/LOGO KAMTIB 78.webp';
+                        logoImg.alt = 'Logo KAMTIB';
+                        console.log('Logo updated to:', logoImg.src);
+                    }
+                    if (subtitleEl) {
+                        subtitleEl.textContent = 'KAMTIB';
+                    }
+                }
+            } catch (e) {
+                console.error('Error updating logo:', e);
+            }
+        }
+        document.addEventListener('DOMContentLoaded', updateLogoByRole);
+        if (document.readyState !== 'loading') updateLogoByRole();
+    </script>
+    <script src="../js/core/scroll-reveal.js"></script>
+</body>
+</html>

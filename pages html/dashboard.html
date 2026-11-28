@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - SIKAP SMANSA</title>
+    <link rel="stylesheet" href="../css/style.css">
+    <link rel="manifest" href="../manifest.json">
+    <link rel="icon" type="image/webp" href="../Aset/logo/LOGO192.webp?v=35">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js"></script>
+    <!-- SweetAlert2 -->
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.all.min.js"></script>
+    <link href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css" rel="stylesheet">
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="../js/core/debug-log.js"></script>
+    <script src="../js/core/supabase-config.js"></script>
+    <script src="../js/core/supabase-data.js"></script>
+    <script>
+    (function() {
+        var user = localStorage.getItem('kamtib_user');
+        if (!user) return;
+
+        try {
+            var parsed = JSON.parse(user);
+            var role = String(parsed.role || '').toLowerCase();
+            var username = String(parsed.username || parsed.user || '').toLowerCase().trim();
+            var name = String(parsed.name || '').toLowerCase().trim();
+            var isWaliKelasAccount = username === 'wali kelas' || username === 'walikelas'
+                || role.includes('wali kelas') || role.includes('walikelas') || role.includes('admin kelas')
+                || name.includes('wali kelas');
+            var isGuruWaliOnly = role.includes('guru wali') && !isWaliKelasAccount;
+
+            if (isWaliKelasAccount || isGuruWaliOnly) {
+                document.write('<style id="role-navigation-guard">a[href="barangsitaan.html"] { display: none !important; }</style>');
+                var hideRestrictedNavigation = function() {
+                    document.querySelectorAll('.sidebar-nav-item').forEach(function(item) {
+                        var link = item.querySelector('.sidebar-nav-link');
+                        if (!link) return;
+
+                        if (link.getAttribute('href') === 'barangsitaan.html') {
+                            item.remove();
+                        }
+
+                        if (isGuruWaliOnly && ['dashboard.html', 'input.html', 'riwayat.html', 'laporan.html'].includes(link.getAttribute('href'))) {
+                            item.remove();
+                        }
+                    });
+                };
+                if (document.readyState === 'loading') {
+                    window.addEventListener('DOMContentLoaded', hideRestrictedNavigation, { once: true });
+                } else {
+                    hideRestrictedNavigation();
+                }
+            }
+        } catch (e) {}
+    })();
+    </script>
+</head>
+<body class="dashboard-page">
+    <div class="container-layout">
+        <!-- Sidebar -->
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header">
+                <div class="sidebar-logo">
+                    <img src="../Aset/logo/LOGO SMANSA.webp" alt="Logo SMANSA">
+                </div>
+                <div>
+                    <div class="sidebar-title">SIKAP SMANSA</div>
+                    <div class="sidebar-subtitle">SMA Negeri 1 Singaraja</div>
+                </div>
+            </div>
+
+            <nav class="sidebar-nav">
+                <li class="sidebar-nav-item">
+                    <a href="dashboard.html" class="sidebar-nav-link active">
+                        <span class="sidebar-nav-icon"><i class="fas fa-chart-line"></i></span>
+                        Dashboard
+                    </a>
+                </li>
+                <li class="sidebar-nav-item">
+                    <a href="input.html" class="sidebar-nav-link">
+                        <span class="sidebar-nav-icon"><i class="fas fa-plus-circle"></i></span>
+                        Input Pelanggaran
+                    </a>
+                </li>
+                <li class="sidebar-nav-item">
+                    <a href="riwayat.html" class="sidebar-nav-link">
+                        <span class="sidebar-nav-icon"><i class="fas fa-history"></i></span>
+                        Data Pelanggaran
+                    </a>
+                </li>
+                <li class="sidebar-nav-item" id="barangSitaanNavItemWrapper">
+                    <a href="barangsitaan.html" class="sidebar-nav-link" id="barangSitaanNavItem">
+                        <span class="sidebar-nav-icon"><i class="fas fa-box"></i></span>
+                        Pendataan Barang Sitaan
+                    </a>
+                </li>
+                <li class="sidebar-nav-item">
+                    <a href="export.html" class="sidebar-nav-link">
+                        <span class="sidebar-nav-icon"><i class="fas fa-file-download"></i></span>
+                        Export & Cetak
+                    </a>
+                </li>
+                <li class="sidebar-nav-item">
+                    <a href="laporan.html" class="sidebar-nav-link">
+                        <span class="sidebar-nav-icon"><i class="fas fa-bullhorn"></i></span>
+                        Laporan Siswa
+                    </a>
+                </li>
+                <li class="sidebar-nav-item" style="margin-top: 30px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 30px;">
+                    <a href="#" onclick="logout(); return false;" class="sidebar-nav-link">
+                        <span class="sidebar-nav-icon"><i class="fas fa-sign-out-alt"></i></span>
+                        Logout
+                    </a>
+                </li>
+            </nav>
+        </aside>
+
+        <!-- Main Content -->
+        <div class="main-content">
+            <!-- Header -->
+            <header class="header">
+                <h1 class="header-title">
+                    <button class="hamburger" id="hamburger">
+                        <span></span>
+                        <span></span>
+                        <span></span>
+                    </button>
+                    Dashboard
+                </h1>
+                <div class="header-right">
+                    <div class="profile-info" onclick="toggleProfile()">
+                        <div class="profile-avatar" id="avatarInitial">A</div>
+                        <div>
+                            <div class="profile-name" id="profileName">Admin</div>
+                            <div class="profile-role" id="profileRole">Administrator</div>
+                        </div>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Content -->
+            <div class="content">
+                <!-- Statistics Cards -->
+                <div class="stat-cards" id="statCards" aria-busy="true">
+                    <div class="stat-card primary">
+                        <div class="stat-content">
+                            <h3 id="todayViolations"><span class="skeleton skeleton-stat" aria-hidden="true"></span></h3>
+                            <p>Pelanggaran Hari Ini</p>
+                        </div>
+                        <div class="stat-icon"><i class="fas fa-exclamation-circle"></i></div>
+                    </div>
+                    <div class="stat-card success">
+                        <div class="stat-content">
+                            <h3 id="monthViolations"><span class="skeleton skeleton-stat" aria-hidden="true"></span></h3>
+                            <p>Siswa Melanggar Bulan Ini</p>
+                        </div>
+                        <div class="stat-icon"><i class="fas fa-calendar-alt"></i></div>
+                    </div>
+                    <div class="stat-card warning">
+                        <div class="stat-content">
+                            <h3 id="topStudent"><span class="skeleton skeleton-stat" aria-hidden="true"></span></h3>
+                            <p>Siswa Dengan Pelanggaran Terbanyak Bulan Ini</p>
+                        </div>
+                        <div class="stat-icon"><i class="fas fa-user-tie"></i></div>
+                    </div>
+                </div>
+
+                <!-- Charts Section -->
+                <div class="grid-2">
+                    <!-- Monthly Chart -->
+                    <div class="card">
+                        <div class="card-header">
+                            <h3 class="card-title">Grafik Pelanggaran Bulan Ini</h3>
+                        </div>
+                        <div class="card-body">
+                            <div class="chart-container is-loading" aria-busy="true">
+                                <div class="chart-skeleton" aria-hidden="true">
+                                    <span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span>
+                                </div>
+                                <canvas id="monthlyChart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Violation Type Chart -->
+                    <div class="card">
+                        <div class="card-header">
+                            <h3 class="card-title">Jenis Pelanggaran Bulan Ini</h3>
+                        </div>
+                        <div class="card-body">
+                            <div class="chart-container is-loading" aria-busy="true">
+                                <div class="chart-skeleton" aria-hidden="true">
+                                    <span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span>
+                                </div>
+                                <canvas id="violationTypeChart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <section class="card mt-30 intervention-status-card" id="interventionStatusCard" hidden>
+                    <div class="card-header">
+                        <h3 class="card-title">Pemantauan Pembinaan dan Tindak Lanjut</h3>
+                    </div>
+                    <div class="intervention-table-toolbar">
+                        <div class="intervention-control-group">
+                            <label for="interventionSearchInput">Cari siswa</label>
+                            <input type="search" id="interventionSearchInput" class="form-control" placeholder="Nama siswa atau kelas" autocomplete="off">
+                        </div>
+                        <div class="intervention-control-group">
+                            <label for="interventionCategoryFilter">Filter kategori</label>
+                            <select id="interventionCategoryFilter" class="form-control">
+                                <option value="all">Semua kategori</option>
+                                <option value="66-135">66–135 poin</option>
+                                <option value="136-184">136–184 poin</option>
+                                <option value="185-214">185–214 poin</option>
+                                <option value="215-249">215–249 poin</option>
+                                <option value="250-plus">250 poin ke atas</option>
+                            </select>
+                        </div>
+                        <div class="intervention-control-group">
+                            <label for="interventionSortOrder">Urutkan tingkat poin</label>
+                            <select id="interventionSortOrder" class="form-control">
+                                <option value="desc">Poin tertinggi</option>
+                                <option value="asc">Poin terendah</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="table-responsive intervention-status-responsive">
+                        <table class="table intervention-status-table">
+                            <thead>
+                                <tr>
+                                    <th>Nama Siswa</th>
+                                    <th>Kelas</th>
+                                    <th>Total Poin</th>
+                                    <th>Rentang Poin</th>
+                                    <th>Status Tindak Lanjut</th>
+                                    <th>Tindakan Sekolah</th>
+                                    <th>Jenis Sanksi</th>
+                                </tr>
+                            </thead>
+                            <tbody id="interventionStatusBody">
+                                <tr><td colspan="7" class="text-center">Belum ada siswa dalam rentang pembinaan.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="intervention-pagination" id="interventionPagination" hidden>
+                        <span id="interventionPaginationInfo"></span>
+                        <div class="intervention-pagination-buttons">
+                            <button type="button" class="btn btn-sm btn-secondary" id="interventionPrevious">Sebelumnya</button>
+                            <button type="button" class="btn btn-sm btn-secondary" id="interventionNext">Berikutnya</button>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Recent Activities -->
+                <div class="card mt-30">
+                    <div class="card-header">
+                        <h3 class="card-title">Aktivitas Terbaru</h3>
+                        <a href="riwayat.html" style="color: var(--primary-blue); font-size: 0.9rem;">Lihat Semua →</a>
+                    </div>
+                    <div class="table-responsive recent-activities-responsive">
+                        <table class="table" id="recentActivities">
+                            <thead>
+                                <tr>
+                                    <th>Tanggal</th>
+                                    <th>Nama Siswa</th>
+                                    <th>Kelas</th>
+                                    <th>Pelanggaran</th>
+                                    <th>Poin</th>
+                                    <th>Petugas</th>
+                                </tr>
+                            </thead>
+                            <tbody id="activitiesBody" aria-busy="true">
+                                <tr aria-hidden="true">
+                                    <td colspan="6">
+                                        <div class="skeleton-table dashboard-activity-skeleton">
+                                            <div class="skeleton-table-row"><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></div>
+                                            <div class="skeleton-table-row"><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></div>
+                                            <div class="skeleton-table-row"><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></div>
+                                            <div class="skeleton-table-row"><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></div>
+                                        </div>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="../js/core/auth.js"></script>
+    <script src="../js/core/custom-select.js"></script>
+    <script src="../js/pages/dashboard.js"></script>
+
+    
+    <!-- Logo override based on user role -->
+    <script>
+        function enforceWaliKelasNavigation() {
+            try {
+                const rawUser = localStorage.getItem('kamtib_user');
+                if (!rawUser) return;
+
+                const user = JSON.parse(rawUser);
+                const role = String(user.role || '').toLowerCase().trim();
+                const username = String(user.username || user.user || '').toLowerCase().trim();
+                const name = String(user.name || '').toLowerCase().trim();
+                const isWaliKelas = username === 'wali kelas' || username === 'walikelas'
+                    || role.includes('wali kelas') || role.includes('walikelas') || role.includes('admin kelas')
+                    || name.includes('wali kelas');
+
+                if (isWaliKelas) {
+                    const menuItem = document.getElementById('barangSitaanNavItemWrapper');
+                    if (menuItem) menuItem.remove();
+                }
+            } catch (error) {
+                console.warn('Role navigation guard failed:', error);
+            }
+        }
+
+        enforceWaliKelasNavigation();
+        document.addEventListener('DOMContentLoaded', enforceWaliKelasNavigation, { once: true });
+
+        // Change logo based on user role
+        function updateLogoByRole() {
+            const userStr = localStorage.getItem('kamtib_user');
+            console.log('User from localStorage:', userStr);
+            if (!userStr) {
+                console.warn('No user found in localStorage');
+                return;
+            }
+            
+            try {
+                const user = JSON.parse(userStr);
+                console.log('Parsed user:', user);
+                console.log('User role:', user.role);
+                
+                const logoImg = document.querySelector('.sidebar-logo img');
+                const subtitleEl = document.querySelector('.sidebar-subtitle');
+                
+                console.log('Logo element:', logoImg);
+                console.log('Subtitle element:', subtitleEl);
+                
+                if (user.role === 'Petugas KAMTIB') {
+                    console.log('Role is Petugas KAMTIB - updating logo');
+                    if (logoImg) {
+                        logoImg.src = '../Aset/logo/LOGO KAMTIB 78.webp';
+                        logoImg.alt = 'Logo KAMTIB';
+                        console.log('Logo updated to:', logoImg.src);
+                    }
+                    if (subtitleEl) {
+                        subtitleEl.textContent = 'KAMTIB SMANSARAJA';
+                        console.log('Subtitle updated to: KAMTIB');
+                    }
+                } else {
+                    console.log('Role is not Petugas KAMTIB, keeping default logo');
+                }
+            } catch (e) {
+                console.error('Error updating logo:', e);
+            }
+        }
+        
+        // Call on page load
+        document.addEventListener('DOMContentLoaded', updateLogoByRole);
+        
+        // Also try immediately in case DOM is already ready
+        if (document.readyState === 'loading') {
+            console.log('DOM still loading, waiting for DOMContentLoaded');
+        } else {
+            console.log('DOM already ready, calling updateLogoByRole immediately');
+            updateLogoByRole();
+        }
+    </script>
+    <script src="../js/core/scroll-reveal.js"></script>
+</body>
+</html>
